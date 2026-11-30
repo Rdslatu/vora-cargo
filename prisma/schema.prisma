@@ -1,0 +1,177 @@
+// Vora Cargo — Prisma schema (MySQL)
+// Run `npm run db:push` (dev) or `npm run db:migrate` to create the tables.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ServiceType {
+  FTL     // Full truckload
+  LTL     // Less than truckload
+  REEFER  // Refrigerated
+  UNSURE  // Help me choose
+}
+
+enum QuoteStatus {
+  NEW
+  REVIEWING
+  QUOTED
+  BOOKED
+  CLOSED
+}
+
+model QuoteRequest {
+  id          Int         @id @default(autoincrement())
+  reference   String      @unique @db.VarChar(16) // human-friendly ref, e.g. VC-8F3K2Q
+  service     ServiceType @default(FTL)
+  status      QuoteStatus @default(NEW)
+
+  // Load details
+  origin      String      @db.VarChar(180)
+  destination String      @db.VarChar(180)
+  pickupDate  DateTime?   @db.Date
+  commodity   String      @db.VarChar(180)
+  weightLbs   Int?
+  palletCount Int?
+  notes       String?     @db.Text
+
+  // Contact
+  contactName String      @db.VarChar(120)
+  company     String      @db.VarChar(160)
+  email       String      @db.VarChar(254)
+  phone       String      @db.VarChar(40)
+  consent     Boolean     @default(false)
+
+  // Internal
+  adminNotes  String?     @db.Text
+  shipments   Shipment[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@map("quote_requests")
+}
+
+// ---------- Shipments & tracking ----------
+
+enum ShipmentStatus {
+  CREATED           // Label/booking created, not yet collected
+  PICKED_UP         // Collected from shipper
+  IN_TRANSIT        // Moving between facilities
+  OUT_FOR_DELIVERY  // On the final vehicle
+  DELIVERED
+  ON_HOLD           // Exception: delay, customs, address issue…
+  CANCELLED
+}
+
+model Shipment {
+  id                Int             @id @default(autoincrement())
+  trackingNumber    String          @unique @db.VarChar(20) // e.g. VC4821093755
+  status            ShipmentStatus  @default(CREATED)
+  service           ServiceType     @default(FTL)
+
+  quote             QuoteRequest?   @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  quoteId           Int?
+
+  // Parties & lane
+  shipperName       String          @db.VarChar(160) // company
+  contactName       String?         @db.VarChar(120)
+  contactEmail      String?         @db.VarChar(254)
+  contactPhone      String?         @db.VarChar(40)
+  origin            String          @db.VarChar(180)
+  destination       String          @db.VarChar(180)
+  receiverName      String?         @db.VarChar(160)
+
+  // Load
+  description       String?         @db.VarChar(180)
+  pieces            Int?
+  weightLbs         Int?
+  reference         String?         @db.VarChar(80) // customer PO / reference
+
+  // Dates
+  shipDate             DateTime?       @db.Date
+  estimatedDelivery    DateTime?       @db.Date
+  estimatedDeliveryEnd DateTime?       @db.Date // optional end of a delivery window
+  deliveredAt          DateTime?
+  signedBy             String?         @db.VarChar(120)
+
+  events            TrackingEvent[]
+  legs              ShipmentLeg[]
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([quoteId])
+  @@map("shipments")
+}
+
+model TrackingEvent {
+  id          Int            @id @default(autoincrement())
+  shipment    Shipment       @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  shipmentId  Int
+  status      ShipmentStatus
+  location    String?        @db.VarChar(160) // "Dallas, TX – Vora hub"
+  description String         @db.VarChar(255) // "Shipment picked up"
+  occurredAt  DateTime       @default(now())
+  createdAt   DateTime       @default(now())
+
+  @@index([shipmentId, occurredAt])
+  @@map("tracking_events")
+}
+
+// ---------- Admin users & roles ----------
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(60)
+  description String?  @db.VarChar(200)
+  // Array of permission keys, e.g. ["dashboard", "quotes", "quotes.manage"]
+  // See src/lib/permissions.ts for the full list.
+  permissions Json
+  isSystem    Boolean  @default(false) // Administrator role: cannot be deleted or lose "roles"
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("roles")
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  name         String    @db.VarChar(120)
+  email        String    @unique @db.VarChar(254)
+  passwordHash String    @db.VarChar(100)
+  role         Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  roleId       Int
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([roleId])
+  @@map("users")
+}
+
+/// One leg of the route ("Masterdetails" on DHL): a truck/trailer run between two points.
+model ShipmentLeg {
+  id                 Int       @id @default(autoincrement())
+  shipment           Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  shipmentId         Int
+  sequence           Int       @default(1)
+  carrierRef         String?   @db.VarChar(80)  // truck / trailer / unit number, e.g. "Unit 118 · TRL 4421"
+  departurePoint     String    @db.VarChar(160) // "Dallas Hub, TX"
+  arrivalPoint       String    @db.VarChar(160)
+  estimatedDeparture DateTime?
+  estimatedArrival   DateTime?
+  actualDeparture    DateTime?
+  actualArrival      DateTime?
+
+  @@index([shipmentId, sequence])
+  @@map("shipment_legs")
+}

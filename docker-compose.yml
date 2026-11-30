@@ -1,0 +1,17 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: vora-cargo-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_secret
+      MYSQL_DATABASE: vora_cargo
+      MYSQL_USER: vora
+      MYSQL_PASSWORD: vora_secret
+    ports:
+      - "3306:3306"
+    volumes:
+      - vora_mysql_data:/var/lib/mysql
+
+volumes:
+  vora_mysql_data:
