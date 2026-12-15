@@ -36,7 +36,7 @@ export function greeting(date = new Date()) {
 }
 
 /** Time zone used to display tracking times (set NEXT_PUBLIC_TIMEZONE in .env). */
-export const DISPLAY_TZ = process.env.NEXT_PUBLIC_TIMEZONE || "America/Chicago";
+export const DISPLAY_TZ = process.env.NEXT_PUBLIC_TIMEZONE || "Asia/Dili";
 
 export function formatInTz(d: Date | string, opts: Intl.DateTimeFormatOptions) {
   const date = typeof d === "string" ? new Date(d) : d;
@@ -102,4 +102,27 @@ export function parseLocalDateTime(value: string): Date {
   const asUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
   const offset = tzOffsetMinutes(new Date(asUtc));
   return new Date(asUtc - offset * 60_000);
+}
+
+/** "USD 1,250.00" — accepts Prisma Decimal, number or string. */
+export function formatMoney(amount: unknown, currency = "USD") {
+  if (amount === null || amount === undefined || amount === "") return "—";
+  const n = typeof amount === "number" ? amount : Number(String(amount));
+  if (Number.isNaN(n)) return "—";
+  return `${currency} ${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
+}
+
+export function formatKg(kg?: number | null) {
+  return kg ? `${formatNumber(kg)} kg` : "—";
+}
+
+export function formatCbm(v: unknown) {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(String(v));
+  return Number.isNaN(n) ? "—" : `${n} m³`;
+}
+
+/** Date → "YYYY-MM-DD" for <input type="date"> */
+export function toDateInput(d?: Date | null) {
+  return d ? d.toISOString().slice(0, 10) : "";
 }

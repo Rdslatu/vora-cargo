@@ -2,68 +2,59 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchX } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { SiteHeader } from "@/components/SiteHeader";
-import { SiteFooter } from "@/components/SiteFooter";
-import { TrackSearch } from "@/components/TrackSearch";
+import { getCurrentCustomer } from "@/lib/customer-auth";
+import { PublicShell } from "@/components/PublicShell";
+import { HeroSearch } from "@/components/HeroSearch";
 import { TrackingResult } from "@/components/TrackingResult";
-import { formatTrackingNumber, isValidTrackingNumber, normalizeTrackingNumber, shipmentStatus } from "@/lib/tracking";
+import { CtaPair } from "@/components/CtaPair";
+import { formatTrackingNumber, isValidTrackingNumber, normalizeTrackingNumber } from "@/lib/tracking";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ number: string }> }): Promise<Metadata> {
   const { number } = await params;
-  const n = normalizeTrackingNumber(number);
-  return {
-    title: `Track ${formatTrackingNumber(n)}`,
-    robots: { index: false, follow: false },
-  };
+  return { title: `Track ${formatTrackingNumber(normalizeTrackingNumber(number))}`, robots: { index: false, follow: false } };
 }
 
 export default async function TrackNumberPage({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params;
   const n = normalizeTrackingNumber(number);
-
-  const shipment = isValidTrackingNumber(n)
-    ? await prisma.shipment.findUnique({
-        where: { trackingNumber: n },
-        include: { events: true, legs: true },
-      })
-    : null;
+  const [shipment, customer] = await Promise.all([
+    isValidTrackingNumber(n) ? prisma.shipment.findUnique({ where: { trackingNumber: n }, include: { events: true, legs: true } }) : null,
+    getCurrentCustomer().catch(() => null),
+  ]);
 
   return (
-    <>
-      <SiteHeader />
-      <main id="main-content" className="track-page">
-        <section className="track-search-band">
-          <div className="rail">
-            <TrackSearch initial={formatTrackingNumber(n)} compact />
-          </div>
-        </section>
+    <PublicShell overHero>
+      <section className="hero short" style={{ minHeight: 360 }}>
+        <div className="hero-bg">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/hero-ship.jpg" alt="" />
+        </div>
+        <div className="rail" style={{ padding: "48px 0 40px" }}>
+          <h1 style={{ fontSize: "clamp(32px, 4vw, 52px)" }}>Track a shipment</h1>
+          <HeroSearch only="track" />
+        </div>
+      </section>
 
-        <section className="rail track-results">
+      <section className="section">
+        <div className="rail">
           {shipment ? (
-            <>
-              <p className="sr-only">
-                Status: {shipmentStatus(shipment.status).label}
-              </p>
-              <TrackingResult shipment={shipment} />
-            </>
+            <TrackingResult shipment={shipment} signedIn={!!customer} />
           ) : (
-            <div className="track-card track-notfound">
-              <SearchX size={32} />
-              <h2>No shipment found for {formatTrackingNumber(n)}</h2>
-              <p>
-                Check the number for typos (it&rsquo;s VC followed by 10 digits). If the shipment was just booked, tracking may
-                not be live yet — <Link href="/quote">contact dispatch</Link> with your quote reference.
-              </p>
-              <Link className="button dark" href="/track">
-                Try another number
+            <div className="empty" style={{ padding: 56 }}>
+              <SearchX size={36} style={{ margin: "0 auto 12px" }} />
+              <strong>No shipment found for {formatTrackingNumber(n)}</strong>
+              Check the number for typos (VC followed by 10 digits). If it was only just booked, give it a few minutes, or{" "}
+              <Link href="/contact" className="link-ul">
+                contact our team
               </Link>
+              .
             </div>
           )}
-        </section>
-      </main>
-      <SiteFooter />
-    </>
+        </div>
+      </section>
+      <CtaPair customer={!!customer} />
+    </PublicShell>
   );
 }

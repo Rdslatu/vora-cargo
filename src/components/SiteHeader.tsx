@@ -1,57 +1,196 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Menu, X } from "lucide-react";
-import { Brand } from "./Logo";
+import { usePathname } from "next/navigation";
+import { ChevronDown, Globe, Menu, X } from "lucide-react";
+import { SERVICES } from "@/lib/site";
 
-const NAV = [
-  { href: "/#services", label: "Services" },
-  { href: "/#fleet", label: "Our fleet" },
-  { href: "/#coverage", label: "Coverage" },
-  { href: "/#safety", label: "Safety" },
-  { href: "/track", label: "Track a shipment" },
+const COMPANY_LINKS = [
+  { href: "/about", label: "About Vora Cargo", blurb: "Who we are and what we stand for" },
+  { href: "/news", label: "News and service updates", blurb: "Schedule changes and company news" },
+  { href: "/guides", label: "Guides", blurb: "Customs paperwork, Incoterms, sea vs air" },
+  { href: "/careers", label: "Careers", blurb: "Open roles on our Dili team" },
+  { href: "/contact", label: "Contact", blurb: "Phone, WhatsApp, email and office" },
 ];
 
-export function SiteHeader() {
-  const [open, setOpen] = useState(false);
+type Menu = "services" | "company" | null;
+
+export function SiteHeader({
+  overHero = false,
+  customer,
+}: {
+  /** true on pages whose hero photo sits under the header */
+  overHero?: boolean;
+  customer?: { name: string } | null;
+}) {
+  const pathname = usePathname();
+  const [menu, setMenu] = useState<Menu>(null);
+  const [mobile, setMobile] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    setMenu(null);
+    setMobile(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMenu(null);
+        setMobile(false);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const toggle = (m: Menu) => setMenu((cur) => (cur === m ? null : m));
+  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
   return (
-    <header className="site-header">
-      <div className="header-inner">
-        <Brand variant="image" />
-        <nav className="desktop-nav" aria-label="Main navigation">
-          {NAV.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
+    <>
+      <header
+        ref={ref}
+        className="site-header"
+        data-over-hero={overHero}
+        data-scrolled={scrolled}
+        data-menu-open={menu !== null || mobile}
+      >
+        <div className="header-inner">
+          <Link className="header-logo" href="/" aria-label="Vora Cargo home">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-white.png" alt="Vora Cargo" width={920} height={333} />
+          </Link>
+
+          <nav className="main-nav" aria-label="Main">
+            <button type="button" aria-expanded={menu === "services"} aria-controls="menu-services" onClick={() => toggle("services")}>
+              Services <ChevronDown size={14} strokeWidth={2.5} />
+            </button>
+            <Link href="/schedules" aria-current={isActive("/schedules") ? "page" : undefined}>
+              Schedules
             </Link>
-          ))}
-        </nav>
-        <div className="header-actions">
-          <Link className="button primary header-quote" href="/quote">
-            Get a quote <ArrowUpRight size={16} />
-          </Link>
-          <button
-            className="mobile-menu"
-            type="button"
-            aria-label={open ? "Close navigation" : "Open navigation"}
-            aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? <X size={22} /> : <Menu size={23} />}
-          </button>
+            <Link href="/track" aria-current={isActive("/track") ? "page" : undefined}>
+              Track
+            </Link>
+            <button type="button" aria-expanded={menu === "company"} aria-controls="menu-company" onClick={() => toggle("company")}>
+              Company <ChevronDown size={14} strokeWidth={2.5} />
+            </button>
+            <Link href="/contact" aria-current={isActive("/contact") ? "page" : undefined}>
+              Contact
+            </Link>
+          </nav>
+
+          <div className="header-actions">
+            <span className="lang" aria-label="Language: English">
+              <Globe size={16} /> EN
+            </span>
+            {customer ? (
+              <Link className="login" href="/account">
+                My Vora Cargo
+              </Link>
+            ) : (
+              <Link className="login" href="/login">
+                Log in
+              </Link>
+            )}
+            <Link className="btn primary" href="/quote">
+              Get a quote
+            </Link>
+            <button
+              className="menu-toggle"
+              type="button"
+              aria-label={mobile ? "Close menu" : "Open menu"}
+              aria-expanded={mobile}
+              onClick={() => {
+                setMobile((v) => !v);
+                setMenu(null);
+              }}
+            >
+              {mobile ? <X size={24} /> : <Menu size={24} />}
+            </button>
+          </div>
         </div>
-      </div>
-      <nav className="mobile-nav" data-open={open} aria-label="Mobile navigation">
-        {NAV.map((item) => (
-          <Link key={item.href} href={item.href} onClick={() => setOpen(false)}>
-            {item.label}
+
+        {menu === "services" && (
+          <div className="mega" id="menu-services" role="region" aria-label="Services menu">
+            <div className="mega-inner">
+              <div className="mega-intro">
+                <h3>Six ways we move your cargo</h3>
+                <p>Combine them into one door-to-door shipment with one contact and one invoice.</p>
+                <Link className="btn primary" href="/services">
+                  All services
+                </Link>
+              </div>
+              <div className="mega-grid">
+                {SERVICES.map((s) => (
+                  <Link key={s.key} href={`/services#${s.key}`} onClick={() => setMenu(null)}>
+                    <strong>{s.name}</strong>
+                    <small>{s.short}</small>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {menu === "company" && (
+          <div className="mega" id="menu-company" role="region" aria-label="Company menu">
+            <div className="mega-inner">
+              <div className="mega-intro">
+                <h3>Built in Dili, for Timor-Leste</h3>
+                <p>A local logistics team moving cargo by sea, air and road since 2014.</p>
+                <Link className="btn primary" href="/about">
+                  About Vora Cargo
+                </Link>
+              </div>
+              <div className="mega-grid">
+                {COMPANY_LINKS.map((l) => (
+                  <Link key={l.href} href={l.href} onClick={() => setMenu(null)}>
+                    <strong>{l.label}</strong>
+                    <small>{l.blurb}</small>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="mobile-drawer" data-open={mobile}>
+          <details>
+            <summary>Services</summary>
+            {SERVICES.map((s) => (
+              <Link key={s.key} href={`/services#${s.key}`}>
+                {s.name}
+              </Link>
+            ))}
+          </details>
+          <Link href="/schedules">Schedules</Link>
+          <Link href="/track">Track</Link>
+          <details>
+            <summary>Company</summary>
+            {COMPANY_LINKS.map((l) => (
+              <Link key={l.href} href={l.href}>
+                {l.label}
+              </Link>
+            ))}
+          </details>
+          <Link href="/contact">Contact</Link>
+          <Link href={customer ? "/account" : "/login"}>{customer ? "My Vora Cargo" : "Log in"}</Link>
+          <Link className="btn primary" href="/quote">
+            Get a quote
           </Link>
-        ))}
-        <Link href="/quote" onClick={() => setOpen(false)}>
-          Get a quote
-        </Link>
-      </nav>
-    </header>
+        </div>
+      </header>
+      {menu && <div className="mega-backdrop" onClick={() => setMenu(null)} aria-hidden="true" />}
+    </>
   );
 }

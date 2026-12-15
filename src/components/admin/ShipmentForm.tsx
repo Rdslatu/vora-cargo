@@ -2,11 +2,12 @@
 
 import { useActionState } from "react";
 import { createShipmentAction, updateShipmentAction, type ActionState } from "@/app/admin/actions";
-import { SERVICE_OPTIONS } from "@/lib/validation";
+import { CONTAINER_SIZES, MODE_OPTIONS } from "@/lib/validation";
 
 export type ShipmentFormValues = {
-  service?: string;
+  mode?: string;
   quoteId?: number | null;
+  customerId?: number | null;
   shipperName?: string;
   contactName?: string | null;
   contactEmail?: string | null;
@@ -16,9 +17,13 @@ export type ShipmentFormValues = {
   receiverName?: string | null;
   description?: string | null;
   pieces?: number | null;
-  weightLbs?: number | null;
+  weightKg?: number | null;
+  volumeCbm?: string | number | null;
+  containerNumber?: string | null;
+  containerSize?: string | null;
+  billOfLading?: string | null;
   reference?: string | null;
-  shipDate?: string | null; // YYYY-MM-DD
+  shipDate?: string | null;
   estimatedDelivery?: string | null;
   estimatedDeliveryEnd?: string | null;
 };
@@ -32,7 +37,7 @@ function F({ id, label, children, wide = false }: { id: string; label: string; c
   );
 }
 
-export function ShipmentForm({ id, values = {} }: { id?: number; values?: ShipmentFormValues }) {
+export function ShipmentForm({ id, values = {}, customers = [] }: { id?: number; values?: ShipmentFormValues; customers?: { id: number; name: string; company: string | null; email: string }[] }) {
   const action = id ? updateShipmentAction.bind(null, id) : createShipmentAction;
   const [state, formAction, pending] = useActionState<ActionState, FormData>(action, undefined);
   const v = values;
@@ -45,17 +50,25 @@ export function ShipmentForm({ id, values = {} }: { id?: number; values?: Shipme
       {v.quoteId ? <input type="hidden" name="quoteId" value={v.quoteId} /> : null}
 
       <div className="a-kv" style={{ gap: 12 }}>
-        <F id="service" label="Service">
-          <select id="service" name="service" className="a-select" style={{ width: "100%" }} defaultValue={v.service ?? "FTL"}>
-            {SERVICE_OPTIONS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
+        <F id="mode" label="Mode">
+          <select id="mode" name="mode" className="a-select" style={{ width: "100%" }} defaultValue={v.mode ?? "SEA_FCL"}>
+            {MODE_OPTIONS.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
               </option>
             ))}
           </select>
         </F>
-        <F id="reference" label="Customer reference / PO">
-          <input id="reference" name="reference" {...inp} maxLength={80} defaultValue={v.reference ?? ""} placeholder="PO-10422" />
+        <F id="customerId" label="Customer account">
+          <select id="customerId" name="customerId" className="a-select" style={{ width: "100%" }} defaultValue={v.customerId ?? ""}>
+            <option value="">— match by contact email —</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.company ? `${c.company} · ` : ""}
+                {c.name} ({c.email})
+              </option>
+            ))}
+          </select>
         </F>
 
         <F id="shipperName" label="Shipper (company) *">
@@ -66,10 +79,10 @@ export function ShipmentForm({ id, values = {} }: { id?: number; values?: Shipme
         </F>
 
         <F id="origin" label="Origin *">
-          <input id="origin" name="origin" {...inp} required maxLength={180} defaultValue={v.origin ?? ""} placeholder="City, state, ZIP" />
+          <input id="origin" name="origin" {...inp} required maxLength={180} defaultValue={v.origin ?? ""} placeholder="City, port or address" />
         </F>
         <F id="destination" label="Destination *">
-          <input id="destination" name="destination" {...inp} required maxLength={180} defaultValue={v.destination ?? ""} placeholder="City, state, ZIP" />
+          <input id="destination" name="destination" {...inp} required maxLength={180} defaultValue={v.destination ?? "Dili, Timor-Leste"} />
         </F>
 
         <F id="contactName" label="Contact name">
@@ -82,14 +95,34 @@ export function ShipmentForm({ id, values = {} }: { id?: number; values?: Shipme
           <input id="contactPhone" name="contactPhone" {...inp} maxLength={40} defaultValue={v.contactPhone ?? ""} />
         </F>
         <F id="description" label="Contents">
-          <input id="description" name="description" {...inp} maxLength={180} defaultValue={v.description ?? ""} placeholder="e.g. 24 pallets packaged goods" />
+          <input id="description" name="description" {...inp} maxLength={180} defaultValue={v.description ?? ""} placeholder="e.g. 24 pallets of tiles" />
         </F>
 
         <F id="pieces" label="Pieces / pallets">
           <input id="pieces" name="pieces" type="number" min={0} {...inp} defaultValue={v.pieces ?? ""} />
         </F>
-        <F id="weightLbs" label="Weight (lb)">
-          <input id="weightLbs" name="weightLbs" type="number" min={0} {...inp} defaultValue={v.weightLbs ?? ""} />
+        <F id="weightKg" label="Weight (kg)">
+          <input id="weightKg" name="weightKg" type="number" min={0} {...inp} defaultValue={v.weightKg ?? ""} />
+        </F>
+        <F id="volumeCbm" label="Volume (m³)">
+          <input id="volumeCbm" name="volumeCbm" type="number" min={0} step="0.01" {...inp} defaultValue={v.volumeCbm ?? ""} />
+        </F>
+        <F id="containerSize" label="Container size">
+          <select id="containerSize" name="containerSize" className="a-select" style={{ width: "100%" }} defaultValue={v.containerSize ?? ""}>
+            <option value="">—</option>
+            {CONTAINER_SIZES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </F>
+        <F id="containerNumber" label="Container number">
+          <input id="containerNumber" name="containerNumber" {...inp} maxLength={20} defaultValue={v.containerNumber ?? ""} placeholder="ABCD1234567" />
+        </F>
+        <F id="billOfLading" label="Bill of lading / air waybill no.">
+          <input id="billOfLading" name="billOfLading" {...inp} maxLength={60} defaultValue={v.billOfLading ?? ""} />
+        </F>
+        <F id="reference" label="Customer reference / PO">
+          <input id="reference" name="reference" {...inp} maxLength={80} defaultValue={v.reference ?? ""} />
         </F>
 
         <F id="shipDate" label="Ship date">

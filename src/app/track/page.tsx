@@ -1,34 +1,23 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
-import { SiteHeader } from "@/components/SiteHeader";
-import { SiteFooter } from "@/components/SiteFooter";
-import { TrackSearch } from "@/components/TrackSearch";
+import { prisma } from "@/lib/prisma";
+import { PublicShell } from "@/components/PublicShell";
+import { HeroSearch } from "@/components/HeroSearch";
+import { CtaPair } from "@/components/CtaPair";
 import { isValidTrackingNumber, normalizeTrackingNumber } from "@/lib/tracking";
 
 export const metadata: Metadata = {
-  title: "Track & Trace",
-  description: "Track your Vora Cargo shipment. Enter your tracking number to see the latest status, route details and full event history.",
-  alternates: { canonical: "/track" },
+  title: "Track a shipment",
+  description: "See where your cargo is now and what happens next. Enter your Vora Cargo tracking, booking or container number.",
 };
+export const dynamic = "force-dynamic";
 
 const FAQ = [
-  {
-    q: "What is a tracking number & where can I find it?",
-    a: "Every Vora Cargo shipment gets a tracking number that starts with VC followed by 10 digits, e.g. VC 4821 0937 55. You'll find it in the booking confirmation email from our dispatch team and on your bill of lading.",
-  },
-  {
-    q: "When will my tracking information appear?",
-    a: "Tracking is live as soon as dispatch creates the shipment. The first scan appears when the driver picks up the freight; further scans follow at each facility and on delivery.",
-  },
-  {
-    q: "Why is my tracking number not working?",
-    a: "Check for typos — the number is VC plus exactly 10 digits, spaces and dashes don't matter. If it still isn't found, the shipment may not be created yet; contact dispatch with your quote reference (VC-XXXXXX).",
-  },
-  {
-    q: "I don't have my tracking number. Can I still track my shipment?",
-    a: "Yes. Email dispatch@voracargo.com or call +1 (555) 010-0200 with your company name and quote reference and we'll send the tracking link.",
-  },
+  ["What is a tracking number and where can I find it?", "Every booking gets a Vora Cargo number that starts with VC followed by 10 digits, e.g. VC 4821 0937 56. It's in your booking confirmation email, on the bill of lading and in My Vora Cargo."],
+  ["When will my tracking information appear?", "As soon as our team confirms the booking. The next scan appears when we receive your cargo, then at departure, arrival, customs release and delivery."],
+  ["Why is my number not working?", "Check for typos — spaces and dashes don't matter, but it must be VC plus exactly 10 digits. If the shipment was only just booked, give it a few minutes, or contact us with your quote reference."],
+  ["I don't have my number. Can I still track my shipment?", "Yes — log in to My Vora Cargo to see every shipment on your account, or message our Dili team with your company name and the route."],
 ];
 
 export default async function TrackPage({ searchParams }: { searchParams: Promise<{ number?: string; q?: string }> }) {
@@ -38,39 +27,56 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
     const n = normalizeTrackingNumber(raw);
     if (isValidTrackingNumber(n)) redirect(`/track/${n}`);
   }
+  const sample = await prisma.shipment.findFirst({ orderBy: { updatedAt: "desc" }, select: { trackingNumber: true } }).catch(() => null);
 
   return (
-    <>
-      <SiteHeader />
-      <main id="main-content" className="track-page">
-        <section className="track-hero rail">
-          <p className="eyebrow">Vora Cargo</p>
-          <h1>Track &amp; Trace</h1>
-        </section>
-        <section className="track-search-band">
-          <div className="rail">
-            <TrackSearch initial={raw ?? ""} />
-            {raw && <p className="field-error" style={{ marginTop: 8 }}>&ldquo;{raw}&rdquo; isn&rsquo;t a valid Vora Cargo tracking number.</p>}
-          </div>
-        </section>
-        <section className="faq-section rail" style={{ paddingTop: 56 }}>
-          <div className="accent-line">
+    <PublicShell overHero>
+      <section className="hero">
+        <div className="hero-bg">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/hero-ship.jpg" alt="Container ship arriving at Dili" />
+        </div>
+        <div className="rail">
+          <h1>Track a shipment</h1>
+          <p className="lead">See where your cargo is now and what happens next.</p>
+          <HeroSearch only="track" />
+          {raw && (
+            <p style={{ marginTop: 12, color: "#ffd7d7", fontWeight: 700 }}>
+              &ldquo;{raw}&rdquo; isn&rsquo;t a valid Vora Cargo tracking number.
+            </p>
+          )}
+          {sample && (
+            <p style={{ marginTop: 14, color: "rgba(255,255,255,0.85)" }}>
+              No reference yet?{" "}
+              <a href={`/track/${sample.trackingNumber}`} style={{ textDecoration: "underline", fontWeight: 700 }}>
+                Try a sample shipment
+              </a>
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="rail">
+          <div className="section-head">
             <h2>Frequently asked questions</h2>
           </div>
-          <div className="faq-list">
-            {FAQ.map((f) => (
-              <details key={f.q}>
+          <div className="faq">
+            {FAQ.map(([q, a]) => (
+              <details key={q}>
                 <summary>
-                  {f.q}
-                  <Plus size={20} />
+                  {q}
+                  <span className="plus">
+                    <Plus size={18} />
+                  </span>
                 </summary>
-                <p>{f.a}</p>
+                <p>{a}</p>
               </details>
             ))}
           </div>
-        </section>
-      </main>
-      <SiteFooter />
-    </>
+        </div>
+      </section>
+      <CtaPair />
+    </PublicShell>
   );
 }

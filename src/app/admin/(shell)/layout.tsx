@@ -26,6 +26,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   let dbError: string | null = null;
   let user: Awaited<ReturnType<typeof getCurrentUser>> = null;
   let newCount = 0;
+  let messageCount = 0;
   let recent: { id: number; company: string; origin: string; destination: string }[] = [];
 
   try {
@@ -44,6 +45,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         }),
       ]);
     }
+    if (hasPermission(user.permissions, "messages")) {
+      messageCount = await prisma.contactMessage.count({ where: { handled: false } });
+    }
   } catch (err) {
     // redirect() throws a special error that must propagate.
     if (err && typeof err === "object" && "digest" in err && String(err.digest).startsWith("NEXT_REDIRECT")) throw err;
@@ -55,6 +59,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       user={user ? { name: user.name, email: user.email, role: user.roleName } : { name: session.u, email: session.u, role: "" }}
       permissions={user?.permissions ?? []}
       newCount={newCount}
+      messageCount={messageCount}
       recent={recent.map((r) => ({ id: r.id, label: `${r.company} · ${r.origin} → ${r.destination}` }))}
     >
       {dbError ? <DatabaseSetup error={dbError} /> : children}

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, ShieldCheck, Users } from "lucide-react";
+import { CalendarDays, ChevronRight, Newspaper, ShieldCheck, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/current-user";
 import { hasPermission } from "@/lib/permissions";
-import { STATUS_OPTIONS, SERVICE_OPTIONS } from "@/lib/validation";
+import { STATUS_OPTIONS, MODE_OPTIONS } from "@/lib/validation";
 import { StatusBadge, ServiceBadge } from "@/components/admin/StatusBadge";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -74,6 +74,33 @@ export default async function SettingsPage() {
 
           <section className="a-card plain">
             <div className="card-head">
+              <h2>Site content</h2>
+            </div>
+            <div className="card-body a-settings-links">
+              <Link href="/admin/schedules">
+                <CalendarDays size={18} />
+                <span>
+                  <strong>Schedules</strong>
+                  <small>Routes shown at /schedules and on the home page</small>
+                </span>
+                <ChevronRight size={16} className="chev" />
+              </Link>
+              <Link href="/admin/content">
+                <Newspaper size={18} />
+                <span>
+                  <strong>News, service updates &amp; guides</strong>
+                  <small>Articles and the home-page update banner</small>
+                </span>
+                <ChevronRight size={16} className="chev" />
+              </Link>
+              <span style={{ color: "#616161", fontSize: 12, padding: "4px 2px" }}>
+                Company details (address, phone, WhatsApp, stats, services copy) are in <code>src/lib/site.ts</code>.
+              </span>
+            </div>
+          </section>
+
+          <section className="a-card plain">
+            <div className="card-head">
               <h2>Database</h2>
               <span className="a-badge BOOKED">Connected</span>
             </div>
@@ -112,11 +139,11 @@ export default async function SettingsPage() {
 
           <section className="a-card plain">
             <div className="card-head">
-              <h2>Services offered on the quote form</h2>
+              <h2>Transport modes on the quote form</h2>
             </div>
             <div className="card-body" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {SERVICE_OPTIONS.map((s) => (
-                <ServiceBadge key={s.value} service={s.value} />
+              {MODE_OPTIONS.map((m) => (
+                <ServiceBadge key={m.value} service={m.value} />
               ))}
             </div>
           </section>

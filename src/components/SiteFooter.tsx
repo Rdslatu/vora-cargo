@@ -1,59 +1,72 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { Brand } from "./Logo";
+import { Mail, MapPin, Phone } from "lucide-react";
+import { COMPANY, SERVICES } from "@/lib/site";
+import { BrandMark } from "./Logo";
 
 export function SiteFooter() {
   return (
     <footer className="site-footer">
+      <BrandMark className="mark" />
       <div className="footer-grid rail">
         <div className="footer-brand">
-          <Brand />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-white.png" alt="Vora Cargo" width={920} height={333} />
           <p>
-            Texas roots. Southwest reach.
-            <br />
-            Freight moved with purpose.
+            <MapPin size={16} /> {COMPANY.address}
           </p>
-          <Link className="text-link" href="/quote">
-            Talk freight with our team <ArrowUpRight size={16} />
-          </Link>
+          <p>
+            <Phone size={16} /> <a href={COMPANY.phoneHref}>{COMPANY.phone}</a>
+          </p>
+          <p>
+            <Mail size={16} /> <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>
+          </p>
         </div>
         <div>
-          <p className="eyebrow">Explore</p>
-          <nav aria-label="Footer navigation">
-            <Link href="/#services">Our services</Link>
-            <Link href="/#fleet">Fleet &amp; equipment</Link>
-            <Link href="/#coverage">Service coverage</Link>
-            <Link href="/#safety">Safety &amp; compliance</Link>
+          <h4>Services</h4>
+          <nav aria-label="Services">
+            {SERVICES.map((s) => (
+              <Link key={s.key} href={`/services#${s.key}`}>
+                {s.name}
+              </Link>
+            ))}
           </nav>
         </div>
         <div>
-          <p className="eyebrow">Let&rsquo;s connect</p>
-          <nav aria-label="Contact links">
-            <Link href="/quote">Request a freight quote</Link>
+          <h4>Online tools</h4>
+          <nav aria-label="Online tools">
+            <Link href="/quote">Get a quote</Link>
             <Link href="/track">Track a shipment</Link>
-            <a href="mailto:dispatch@voracargo.com">dispatch@voracargo.com</a>
-            <a href="tel:+15550100200">+1 (555) 010-0200</a>
-            <Link href="/admin">Team login</Link>
+            <Link href="/schedules">Schedules</Link>
+            <Link href="/account">My Vora Cargo</Link>
           </nav>
         </div>
         <div>
-          <p className="eyebrow">Our territory</p>
-          <p>Texas &amp; the Southwest</p>
-          <p className="footer-territory">
-            Full truckload
-            <br />
-            Less than truckload
-            <br />
-            Refrigerated transport
-          </p>
+          <h4>Company</h4>
+          <nav aria-label="Company">
+            <Link href="/about">About Vora Cargo</Link>
+            <Link href="/news">News</Link>
+            <Link href="/guides">Guides</Link>
+            <Link href="/careers">Careers</Link>
+            <Link href="/contact">Contact</Link>
+          </nav>
         </div>
       </div>
       <div className="footer-bottom rail">
         <span>© {new Date().getFullYear()} Vora Cargo. All rights reserved.</span>
-        <span>Built for the long haul.</span>
-        <a href="#top" aria-label="Back to top">
-          Back to top ↑
-        </a>
+        <nav aria-label="Legal and social">
+          <Link href="/legal/terms">Terms</Link>
+          <Link href="/legal/privacy">Privacy</Link>
+          <a href={COMPANY.social.facebook} target="_blank" rel="noreferrer">
+            Facebook
+          </a>
+          <a href={COMPANY.social.instagram} target="_blank" rel="noreferrer">
+            Instagram
+          </a>
+          <a href={COMPANY.social.linkedin} target="_blank" rel="noreferrer">
+            LinkedIn
+          </a>
+          <Link href="/admin">Staff</Link>
+        </nav>
       </div>
     </footer>
   );

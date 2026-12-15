@@ -1,43 +1,37 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, Building2, Mail, Phone, Truck } from "lucide-react";
-import { formatTrackingNumber } from "@/lib/tracking";
-import { ShipmentStatusBadge } from "@/components/admin/ShipmentStatusBadge";
+import { ArrowLeft, ArrowRight, Building2, Mail, Phone, Truck, UserCheck } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/current-user";
 import { hasPermission } from "@/lib/permissions";
-import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
-import { STATUS_OPTIONS } from "@/lib/validation";
+import { formatCbm, formatDate, formatDateTime, formatKg, formatMoney, formatNumber, toDateInput } from "@/lib/format";
+import { STATUS_OPTIONS, extraLabel, modeLabel, parseExtras } from "@/lib/validation";
+import { formatTrackingNumber } from "@/lib/tracking";
 import { ServiceBadge, StatusBadge } from "@/components/admin/StatusBadge";
+import { ShipmentStatusBadge } from "@/components/admin/ShipmentStatusBadge";
+import { PriceQuoteForm } from "@/components/admin/PriceQuoteForm";
 import { deleteQuoteAction, updateQuoteAction } from "@/app/admin/actions";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 
 export const metadata: Metadata = { title: "Quote request" };
 
-export default async function QuoteDetailPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string; error?: string }>;
-}) {
+export default async function QuoteDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   const me = await requirePermission("quotes");
   const canManage = hasPermission(me.permissions, "quotes.manage");
+  const canShip = hasPermission(me.permissions, "shipments.manage");
   const { id: idParam } = await params;
-  const { saved, error } = await searchParams;
+  const { saved } = await searchParams;
   const id = Number(idParam);
   if (!Number.isInteger(id)) notFound();
 
   const q = await prisma.quoteRequest.findUnique({
     where: { id },
-    include: { shipments: { orderBy: { createdAt: "desc" }, select: { id: true, trackingNumber: true, status: true } } },
+    include: { customer: true, shipments: { orderBy: { createdAt: "desc" }, select: { id: true, trackingNumber: true, status: true } } },
   });
   if (!q) notFound();
-  const canShip = hasPermission(me.permissions, "shipments.manage");
-
+  const extras = parseExtras(q.extras);
   const update = updateQuoteAction.bind(null, q.id);
-  const remove = deleteQuoteAction.bind(null, q.id);
 
   return (
     <>
@@ -48,54 +42,109 @@ export default async function QuoteDetailPage({
           </Link>
           <h1>{q.reference}</h1>
           <StatusBadge status={q.status} />
-          <ServiceBadge service={q.service} />
+          <ServiceBadge service={q.mode} />
         </div>
         <span className="meta">Received {formatDateTime(q.createdAt)}</span>
       </div>
-
       {saved && <div className="a-flash">Changes saved.</div>}
-      {error && <div className="a-flash error">Couldn&rsquo;t save — check the values and try again.</div>}
 
       <div className="a-detail">
         <div className="col">
           <section className="a-card plain">
             <div className="card-head">
-              <h2>Load details</h2>
+              <h2>Request</h2>
             </div>
             <div className="card-body">
               <div className="a-lane">
                 <div className="stop">
-                  <small>Pickup</small>
+                  <small>Pick up from</small>
                   <strong>{q.origin}</strong>
                 </div>
                 <ArrowRight size={18} />
                 <div className="stop">
-                  <small>Delivery</small>
+                  <small>Deliver to</small>
                   <strong>{q.destination}</strong>
                 </div>
               </div>
               <dl className="a-kv">
                 <div>
-                  <dt>Commodity</dt>
+                  <dt>Mode</dt>
+                  <dd>
+                    {modeLabel(q.mode)}
+                    {q.containerSize ? ` · ${q.containerSize}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Cargo ready on</dt>
+                  <dd>{q.readyDate ? formatDate(q.readyDate, { timeZone: "UTC" }) : "Flexible"}</dd>
+                </div>
+                <div>
+                  <dt>Cargo type</dt>
+                  <dd>{q.cargoType}</dd>
+                </div>
+                <div>
+                  <dt>Goods</dt>
                   <dd>{q.commodity}</dd>
                 </div>
                 <div>
-                  <dt>Preferred pickup date</dt>
-                  <dd>{q.pickupDate ? formatDate(q.pickupDate, { timeZone: "UTC" }) : "Flexible"}</dd>
+                  <dt>Pieces</dt>
+                  <dd>{q.pieces ? formatNumber(q.pieces) : "—"}</dd>
                 </div>
                 <div>
-                  <dt>Total weight</dt>
-                  <dd>{q.weightLbs ? `${formatNumber(q.weightLbs)} lb` : "—"}</dd>
+                  <dt>Weight</dt>
+                  <dd>{formatKg(q.weightKg)}</dd>
                 </div>
                 <div>
-                  <dt>Pallets</dt>
-                  <dd>{q.palletCount ? formatNumber(q.palletCount) : "—"}</dd>
+                  <dt>Volume</dt>
+                  <dd>{formatCbm(q.volumeCbm)}</dd>
+                </div>
+                <div>
+                  <dt>Largest piece</dt>
+                  <dd>{q.dimensions ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Dangerous goods</dt>
+                  <dd>{q.hazardous ? "Yes" : "No"}</dd>
+                </div>
+                <div>
+                  <dt>Extras</dt>
+                  <dd>{extras.length ? extras.map(extraLabel).join(", ") : "None"}</dd>
                 </div>
                 <div className="wide">
-                  <dt>Additional details</dt>
+                  <dt>Notes from the customer</dt>
                   <dd style={{ whiteSpace: "pre-wrap", fontWeight: 400 }}>{q.notes || "—"}</dd>
                 </div>
               </dl>
+            </div>
+          </section>
+
+          <section className="a-card plain">
+            <div className="card-head">
+              <h2>Price</h2>
+              {q.priceTotal && <span className="a-badge BOOKED">{formatMoney(q.priceTotal, q.currency)}</span>}
+            </div>
+            <div className="card-body">
+              {canManage ? (
+                <PriceQuoteForm
+                  quoteId={q.id}
+                  values={{
+                    priceFreight: q.priceFreight?.toString(),
+                    priceCustoms: q.priceCustoms?.toString(),
+                    priceDelivery: q.priceDelivery?.toString(),
+                    currency: q.currency,
+                    validUntil: toDateInput(q.validUntil),
+                    nextDeparture: q.nextDeparture,
+                    quoteNote: q.quoteNote,
+                  }}
+                />
+              ) : (
+                <p style={{ color: "#616161" }}>{q.priceTotal ? `Quoted ${formatMoney(q.priceTotal, q.currency)}.` : "Not priced yet."}</p>
+              )}
+              {!q.customer && (
+                <p style={{ color: "#8a8a8a", fontSize: 12, marginTop: 10 }}>
+                  This contact has no My Vora Cargo account, so they can&rsquo;t book online — email the price and create the shipment here when they confirm.
+                </p>
+              )}
             </div>
           </section>
 
@@ -105,17 +154,7 @@ export default async function QuoteDetailPage({
             </div>
             <form className="card-body a-form" action={update}>
               <input type="hidden" name="status" value={q.status} />
-              <label htmlFor="adminNotes">Visible to the team only</label>
-              <textarea
-                id="adminNotes"
-                name="adminNotes"
-                className="a-textarea"
-                rows={5}
-                defaultValue={q.adminNotes ?? ""}
-                placeholder="Rate offered, carrier assigned, call notes…"
-                maxLength={5000}
-                readOnly={!canManage}
-              />
+              <textarea name="adminNotes" className="a-textarea" rows={4} defaultValue={q.adminNotes ?? ""} placeholder="Carrier rates, calls, decisions…" maxLength={5000} readOnly={!canManage} />
               {canManage && (
                 <div className="row">
                   <button className="a-btn primary" type="submit">
@@ -134,7 +173,9 @@ export default async function QuoteDetailPage({
             </div>
             <div className="card-body" style={{ display: "grid", gap: 10 }}>
               {q.shipments.length === 0 ? (
-                <p style={{ color: "#616161", margin: 0 }}>No shipment yet. Creating one generates a tracking number and public tracking link for the customer.</p>
+                <p style={{ color: "#616161", margin: 0 }}>
+                  {q.customer && q.status === "QUOTED" ? "Waiting for the customer to accept the price in My Vora Cargo." : "No shipment yet."}
+                </p>
               ) : (
                 <ul className="a-events">
                   {q.shipments.map((s) => (
@@ -151,7 +192,7 @@ export default async function QuoteDetailPage({
               )}
               {canShip && (
                 <Link className="a-btn primary" href={`/admin/shipments/new?quote=${q.id}`} style={{ justifySelf: "start" }}>
-                  <Truck size={14} /> {q.shipments.length ? "Create another shipment" : "Create shipment & tracking number"}
+                  <Truck size={14} /> {q.shipments.length ? "Create another shipment" : "Create shipment manually"}
                 </Link>
               )}
             </div>
@@ -162,22 +203,19 @@ export default async function QuoteDetailPage({
               <h2>Status</h2>
             </div>
             <form className="card-body a-form" action={update}>
-              <label htmlFor="status">Pipeline stage</label>
-              <select id="status" name="status" className="a-select" defaultValue={q.status} disabled={!canManage}>
+              <select name="status" className="a-select" defaultValue={q.status} disabled={!canManage}>
                 {STATUS_OPTIONS.map((s) => (
                   <option key={s.value} value={s.value}>
                     {s.label}
                   </option>
                 ))}
               </select>
-              {canManage ? (
+              {canManage && (
                 <div className="row">
                   <button className="a-btn primary" type="submit">
                     Update status
                   </button>
                 </div>
-              ) : (
-                <p style={{ color: "#8a8a8a", fontSize: 12, margin: 0 }}>Your role can view quotes but not change them.</p>
               )}
             </form>
           </section>
@@ -197,40 +235,18 @@ export default async function QuoteDetailPage({
               <a href={`tel:${q.phone.replace(/[^\d+]/g, "")}`}>
                 <Phone size={14} /> {q.phone}
               </a>
-              <span className="muted" style={{ fontSize: 12, color: "#8a8a8a" }}>
-                Contact consent: {q.consent ? "given" : "not given"}
-              </span>
-            </div>
-          </section>
-
-          <section className="a-card plain">
-            <div className="card-head">
-              <h2>Timeline</h2>
-            </div>
-            <div className="card-body a-timeline">
-              <div>
-                <span className="dot" />
-                <span>
-                  Request submitted via online form
-                  <br />
-                  {formatDateTime(q.createdAt)}
-                </span>
-              </div>
-              {q.updatedAt.getTime() - q.createdAt.getTime() > 1000 && (
-                <div>
-                  <span className="dot" />
-                  <span>
-                    Last updated
-                    <br />
-                    {formatDateTime(q.updatedAt)}
-                  </span>
-                </div>
+              {q.customer ? (
+                <Link href={`/admin/customers/${q.customer.id}`} style={{ color: "#00527c" }}>
+                  <UserCheck size={14} /> {q.customer.verified ? "Verified account" : "Account (not verified)"}
+                </Link>
+              ) : (
+                <span style={{ color: "#8a8a8a", fontSize: 12 }}>No online account</span>
               )}
             </div>
           </section>
 
           {canManage && (
-            <form action={remove}>
+            <form action={deleteQuoteAction.bind(null, q.id)}>
               <DeleteButton />
             </form>
           )}

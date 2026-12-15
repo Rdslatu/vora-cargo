@@ -3,42 +3,53 @@ import Link from "next/link";
 import { Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/current-user";
-import { timeAgo } from "@/lib/format";
+import { formatDate, timeAgo } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Customers" };
 
-export default async function CustomersPage() {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string }> }) {
   await requirePermission("customers");
-  const groups = await prisma.quoteRequest.groupBy({
-    by: ["email"],
-    _count: { _all: true },
-    _max: { createdAt: true },
-    orderBy: { _max: { createdAt: "desc" } },
-    take: 100,
+  const { q = "", filter } = await searchParams;
+  const customers = await prisma.customer.findMany({
+    where: {
+      ...(filter === "unverified" ? { verified: false } : {}),
+      ...(q ? { OR: [{ name: { contains: q } }, { company: { contains: q } }, { email: { contains: q } }] } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    include: { _count: { select: { shipments: true, quotes: true } } },
+    take: 200,
   });
-
-  const latest = groups.length
-    ? await prisma.quoteRequest.findMany({
-        where: { email: { in: groups.map((g) => g.email) } },
-        orderBy: { createdAt: "desc" },
-        select: { email: true, company: true, contactName: true, phone: true },
-        distinct: ["email"],
-      })
-    : [];
-  const byEmail = new Map(latest.map((l) => [l.email, l]));
+  const unverified = await prisma.customer.count({ where: { verified: false, active: true } });
 
   return (
     <>
       <div className="a-page-head">
         <h1>Customers</h1>
-        <span className="meta">{groups.length} contact{groups.length === 1 ? "" : "s"}</span>
+        <span className="meta">
+          {customers.length} account{customers.length === 1 ? "" : "s"}
+        </span>
       </div>
       <div className="a-table-wrap">
-        {groups.length === 0 ? (
+        <div className="a-toolbar">
+          <nav className="a-tabs">
+            <Link href="/admin/customers" className={!filter ? "active" : ""}>
+              All
+            </Link>
+            <Link href="/admin/customers?filter=unverified" className={filter === "unverified" ? "active" : ""}>
+              Awaiting verification ({unverified})
+            </Link>
+          </nav>
+          <form method="get" action="/admin/customers">
+            <input name="q" className="a-input" placeholder="Search…" defaultValue={q} />
+            <button className="a-btn" type="submit">
+              Search
+            </button>
+          </form>
+        </div>
+        {customers.length === 0 ? (
           <div className="a-empty">
             <Users size={28} style={{ margin: "0 auto 8px", color: "#8a8a8a" }} />
-            <strong>No customers yet</strong>
-            Contacts are created automatically from quote requests.
+            <strong>No customer accounts yet</strong>Customers register at /register.
           </div>
         ) : (
           <table className="a-table">
@@ -46,29 +57,32 @@ export default async function CustomersPage() {
               <tr>
                 <th>Company</th>
                 <th>Contact</th>
-                <th className="hide-sm">Phone</th>
-                <th className="num">Requests</th>
-                <th className="hide-sm">Last request</th>
+                <th>Status</th>
+                <th className="num">Shipments</th>
+                <th className="num">Quotes</th>
+                <th className="hide-sm">Registered</th>
+                <th className="hide-sm">Last login</th>
               </tr>
             </thead>
             <tbody>
-              {groups.map((g) => {
-                const c = byEmail.get(g.email);
-                return (
-                  <tr key={g.email}>
-                    <td className="ref">
-                      <Link href={`/admin/quotes?q=${encodeURIComponent(g.email)}`}>{c?.company ?? "—"}</Link>
-                    </td>
-                    <td>
-                      {c?.contactName}
-                      <div className="muted">{g.email}</div>
-                    </td>
-                    <td className="hide-sm muted">{c?.phone}</td>
-                    <td className="num">{g._count._all}</td>
-                    <td className="hide-sm muted">{g._max.createdAt ? timeAgo(g._max.createdAt) : "—"}</td>
-                  </tr>
-                );
-              })}
+              {customers.map((c) => (
+                <tr key={c.id}>
+                  <td className="ref">
+                    <Link href={`/admin/customers/${c.id}`}>{c.company ?? "—"}</Link>
+                  </td>
+                  <td>
+                    {c.name}
+                    <div className="muted">{c.email}</div>
+                  </td>
+                  <td>
+                    {!c.active ? <span className="a-badge CLOSED">Closed</span> : c.verified ? <span className="a-badge BOOKED">Verified</span> : <span className="a-badge REVIEWING">Unverified</span>}
+                  </td>
+                  <td className="num">{c._count.shipments}</td>
+                  <td className="num">{c._count.quotes}</td>
+                  <td className="hide-sm muted">{formatDate(c.createdAt)}</td>
+                  <td className="hide-sm muted">{c.lastLoginAt ? timeAgo(c.lastLoginAt) : "Never"}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

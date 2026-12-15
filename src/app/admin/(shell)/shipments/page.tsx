@@ -13,7 +13,7 @@ import { ShipmentStatusBadge } from "@/components/admin/ShipmentStatusBadge";
 export const metadata: Metadata = { title: "Shipments" };
 
 const PAGE_SIZE = 20;
-type Search = { q?: string; status?: string; page?: string; deleted?: string };
+type Search = { q?: string; status?: string; docs?: string; page?: string; deleted?: string };
 
 function href(params: Search, patch: Partial<Search>) {
   const next = { ...params, ...patch };
@@ -33,6 +33,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
 
   const where: Prisma.ShipmentWhereInput = {
     ...(status ? { status } : {}),
+    ...(params.docs === "pending" ? { documents: { some: { status: "UPLOADED" } } } : {}),
     ...(q
       ? {
           OR: [
@@ -40,6 +41,8 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
             { shipperName: { contains: q } },
             { receiverName: { contains: q } },
             { reference: { contains: q } },
+            { containerNumber: { contains: q } },
+            { billOfLading: { contains: q } },
             { origin: { contains: q } },
             { destination: { contains: q } },
             { contactEmail: { contains: q } },
@@ -49,13 +52,18 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
   };
 
   const [rows, count, counts] = await Promise.all([
-    prisma.shipment.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    prisma.shipment.findMany({
+      where,
+      orderBy: { updatedAt: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      include: { documents: { where: { status: "UPLOADED" }, select: { id: true } } },
+    }),
     prisma.shipment.count({ where }),
     prisma.shipment.groupBy({ by: ["status"], _count: { _all: true } }),
   ]);
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-  const countFor = (s?: string) =>
-    s ? (counts.find((c) => c.status === s)?._count._all ?? 0) : counts.reduce((a, c) => a + c._count._all, 0);
+  const countFor = (s?: string) => (s ? (counts.find((c) => c.status === s)?._count._all ?? 0) : counts.reduce((a, c) => a + c._count._all, 0));
 
   return (
     <>
@@ -72,8 +80,15 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
           )}
         </div>
       </div>
-
       {params.deleted && <div className="a-flash">Shipment deleted.</div>}
+      {params.docs === "pending" && (
+        <div className="a-flash">
+          Showing shipments with uploaded documents waiting for review.{" "}
+          <Link href="/admin/shipments" style={{ textDecoration: "underline" }}>
+            Clear
+          </Link>
+        </div>
+      )}
 
       <div className="a-table-wrap">
         <div className="a-toolbar">
@@ -89,7 +104,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
           </nav>
           <form method="get" action="/admin/shipments">
             {status && <input type="hidden" name="status" value={status} />}
-            <input name="q" className="a-input" placeholder="Tracking no., shipper, reference…" defaultValue={q} aria-label="Search" />
+            <input name="q" className="a-input" placeholder="Tracking no., shipper, container, B/L…" defaultValue={q} aria-label="Search" />
             <button className="a-btn" type="submit">
               Search
             </button>
@@ -99,28 +114,27 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
         {rows.length === 0 ? (
           <div className="a-empty">
             <Truck size={28} style={{ margin: "0 auto 8px", color: "#8a8a8a" }} />
-            <strong>No shipments yet</strong>
-            Create one from a booked quote, or with “New shipment”.
+            <strong>No shipments</strong>Create one from a quote, or with “New shipment”.
           </div>
         ) : (
           <table className="a-table">
             <thead>
               <tr>
-                <th>Created</th>
+                <th>Updated</th>
                 <th>Status</th>
                 <th>Shipper</th>
                 <th className="hide-sm">Lane</th>
                 <th>Tracking number</th>
-                <th className="hide-sm">Estimated delivery</th>
-                <th className="hide-sm">Reference</th>
+                <th className="hide-sm">ETA</th>
+                <th className="hide-sm">Docs</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((s) => (
                 <tr key={s.id}>
-                  <td className="muted" title={s.createdAt.toISOString()}>
-                    {formatDate(s.createdAt)}
-                    <div style={{ fontSize: 11 }}>{timeAgo(s.createdAt)}</div>
+                  <td className="muted" title={s.updatedAt.toISOString()}>
+                    {formatDate(s.updatedAt)}
+                    <div style={{ fontSize: 11 }}>{timeAgo(s.updatedAt)}</div>
                   </td>
                   <td>
                     <ShipmentStatusBadge status={s.status} />
@@ -130,7 +144,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
                       {s.shipperName}
                     </Link>
                     <div className="muted">
-                      <ServiceBadge service={s.service} />
+                      <ServiceBadge service={s.mode} />
                     </div>
                   </td>
                   <td className="hide-sm">
@@ -143,7 +157,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
                     </a>
                   </td>
                   <td className="hide-sm muted">{formatDateRange(s.estimatedDelivery, s.estimatedDeliveryEnd)}</td>
-                  <td className="hide-sm muted">{s.reference ?? "—"}</td>
+                  <td className="hide-sm">{s.documents.length > 0 ? <span className="a-badge QUOTED">{s.documents.length} to review</span> : <span className="muted">—</span>}</td>
                 </tr>
               ))}
             </tbody>

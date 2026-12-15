@@ -38,20 +38,14 @@ async function hmac(data: string) {
   return toBase64Url(new Uint8Array(sig));
 }
 
-export async function createSessionToken(user: { id: number; email: string }) {
-  const payload = toBase64Url(
-    new TextEncoder().encode(
-      JSON.stringify({
-        id: user.id,
-        u: user.email,
-        exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
-      } satisfies SessionData),
-    ),
-  );
+/** Signs any small JSON payload (must contain `exp`, unix seconds). */
+export async function signPayload(data: Record<string, unknown>) {
+  const payload = toBase64Url(new TextEncoder().encode(JSON.stringify(data)));
   return `${payload}.${await hmac(payload)}`;
 }
 
-export async function verifySessionToken(token?: string | null): Promise<SessionData | null> {
+/** Verifies a token produced by signPayload; returns null when tampered or expired. */
+export async function verifyPayload<T extends { exp: number }>(token?: string | null): Promise<T | null> {
   if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
@@ -61,12 +55,22 @@ export async function verifySessionToken(token?: string | null): Promise<Session
   for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
   if (diff !== 0) return null;
   try {
-    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(payload))) as SessionData;
-    if (typeof data.id !== "number" || data.exp < Math.floor(Date.now() / 1000)) return null;
+    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(payload))) as T;
+    if (typeof data.exp !== "number" || data.exp < Math.floor(Date.now() / 1000)) return null;
     return data;
   } catch {
     return null;
   }
+}
+
+export async function createSessionToken(user: { id: number; email: string }) {
+  return signPayload({ id: user.id, u: user.email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS } satisfies SessionData);
+}
+
+export async function verifySessionToken(token?: string | null): Promise<SessionData | null> {
+  const data = await verifyPayload<SessionData>(token);
+  if (!data || typeof data.id !== "number") return null;
+  return data;
 }
 
 export const sessionCookieOptions = {

@@ -1,21 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isValidTrackingNumber, normalizeTrackingNumber, shipmentStatus, trackingUrl } from "@/lib/tracking";
-import { serviceLabel } from "@/lib/validation";
+import { modeLabel } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/**
- * GET /api/track/VC4821093755 — public JSON tracking endpoint
- * (useful for customer portals or an "Orders" table like the one in your screenshot).
- */
+/** GET /api/track/VC4821093756 — public JSON tracking endpoint. */
 export async function GET(_req: Request, ctx: { params: Promise<{ number: string }> }) {
   const { number } = await ctx.params;
   const n = normalizeTrackingNumber(number);
-  if (!isValidTrackingNumber(n)) {
-    return NextResponse.json({ error: "Invalid tracking number format." }, { status: 400 });
-  }
+  if (!isValidTrackingNumber(n)) return NextResponse.json({ error: "Invalid tracking number format." }, { status: 400 });
 
   const s = await prisma.shipment.findUnique({
     where: { trackingNumber: n },
@@ -27,13 +22,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ number: string
     trackingNumber: s.trackingNumber,
     trackingUrl: trackingUrl(s.trackingNumber),
     status: { code: s.status, label: shipmentStatus(s.status).label },
-    service: { code: s.service, label: serviceLabel(s.service) },
+    mode: { code: s.mode, label: modeLabel(s.mode) },
     origin: s.origin,
     destination: s.destination,
     shipper: s.shipperName,
     receiver: s.receiverName,
     pieces: s.pieces,
-    weightLbs: s.weightLbs,
+    weightKg: s.weightKg,
+    volumeCbm: s.volumeCbm,
+    containerNumber: s.containerNumber,
+    containerSize: s.containerSize,
+    billOfLading: s.billOfLading,
     reference: s.reference,
     shipDate: s.shipDate,
     estimatedDelivery: s.estimatedDelivery,
@@ -50,11 +49,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ number: string
       actualDeparture: l.actualDeparture,
       actualArrival: l.actualArrival,
     })),
-    events: s.events.map((e) => ({
-      time: e.occurredAt,
-      status: { code: e.status, label: shipmentStatus(e.status).label },
-      description: e.description,
-      location: e.location,
-    })),
+    events: s.events.map((e) => ({ time: e.occurredAt, status: { code: e.status, label: shipmentStatus(e.status).label }, description: e.description, location: e.location })),
   });
 }

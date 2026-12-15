@@ -3,21 +3,19 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/current-user";
+import { toDateInput } from "@/lib/format";
 import { ShipmentForm, type ShipmentFormValues } from "@/components/admin/ShipmentForm";
 
 export const metadata: Metadata = { title: "New shipment" };
-
-function ymd(d?: Date | null) {
-  return d ? d.toISOString().slice(0, 10) : "";
-}
 
 export default async function NewShipmentPage({ searchParams }: { searchParams: Promise<{ quote?: string }> }) {
   await requirePermission("shipments.manage");
   const { quote } = await searchParams;
 
-  let values: ShipmentFormValues = { shipDate: ymd(new Date()) };
-  let quoteRef: string | null = null;
+  const customers = await prisma.customer.findMany({ where: { active: true }, orderBy: { company: "asc" }, select: { id: true, name: true, company: true, email: true } });
 
+  let values: ShipmentFormValues = { shipDate: toDateInput(new Date()) };
+  let quoteRef: string | null = null;
   const quoteId = Number(quote);
   if (Number.isInteger(quoteId) && quoteId > 0) {
     const q = await prisma.quoteRequest.findUnique({ where: { id: quoteId } });
@@ -25,7 +23,8 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
       quoteRef = q.reference;
       values = {
         quoteId: q.id,
-        service: q.service === "UNSURE" ? "FTL" : q.service,
+        customerId: q.customerId,
+        mode: q.mode,
         shipperName: q.company,
         contactName: q.contactName,
         contactEmail: q.email,
@@ -33,10 +32,11 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
         origin: q.origin,
         destination: q.destination,
         description: q.commodity,
-        pieces: q.palletCount,
-        weightLbs: q.weightLbs,
-        reference: q.reference,
-        shipDate: ymd(q.pickupDate ?? new Date()),
+        pieces: q.pieces,
+        weightKg: q.weightKg,
+        volumeCbm: q.volumeCbm?.toString() ?? null,
+        containerSize: q.containerSize,
+        shipDate: toDateInput(q.readyDate ?? new Date()),
       };
     }
   }
@@ -52,7 +52,6 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
           {quoteRef && <span className="a-badge service">from quote {quoteRef}</span>}
         </div>
       </div>
-
       <div className="a-detail">
         <div className="col">
           <section className="a-card plain">
@@ -60,7 +59,7 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
               <h2>Shipment details</h2>
             </div>
             <div className="card-body">
-              <ShipmentForm values={values} />
+              <ShipmentForm values={values} customers={customers} />
             </div>
           </section>
         </div>
@@ -70,9 +69,10 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
               <h2>What happens next</h2>
             </div>
             <div className="card-body" style={{ color: "#616161", display: "grid", gap: 8 }}>
-              <p>A unique tracking number (VC + 10 digits) and a public tracking link are generated when you save.</p>
-              <p>The first event “Shipment information received” is added automatically. Add pickup, transit and delivery scans from the shipment page.</p>
-              {quoteRef && <p>The quote {quoteRef} will be marked as Booked.</p>}
+              <p>A tracking number (VC + 10 digits) and public tracking link are generated when you save.</p>
+              <p>The first milestone “Booking confirmed” is added, and the commercial invoice and packing list are requested from the customer automatically.</p>
+              <p>If the contact email matches a My Vora Cargo account, the shipment appears in their portal.</p>
+              {quoteRef && <p>Quote {quoteRef} will be marked as Booked.</p>}
             </div>
           </section>
         </div>

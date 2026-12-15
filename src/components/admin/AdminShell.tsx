@@ -17,6 +17,10 @@ import {
   Store,
   Truck,
   Users,
+  Receipt,
+  MessageSquare,
+  CalendarDays,
+  Newspaper,
 } from "lucide-react";
 import { BrandMark, BrandWordmark } from "@/components/Logo";
 import { logoutAction } from "@/app/admin/actions";
@@ -28,12 +32,14 @@ export function AdminShell({
   user,
   permissions,
   newCount,
+  messageCount = 0,
   recent,
   children,
 }: {
   user: { name: string; email: string; role: string };
   permissions: PermissionKey[];
   newCount: number;
+  messageCount?: number;
   recent: { id: number; label: string }[];
   children: React.ReactNode;
 }) {
@@ -56,7 +62,11 @@ export function AdminShell({
       { href: "/admin", label: "Home", icon: <House />, exact: true, perm: "dashboard" },
       { href: "/admin/quotes", label: "Quotes", icon: <Inbox />, count: newCount, perm: "quotes" },
       { href: "/admin/shipments", label: "Shipments", icon: <Truck />, perm: "shipments" },
+      { href: "/admin/invoices", label: "Invoices", icon: <Receipt />, perm: "billing" },
       { href: "/admin/customers", label: "Customers", icon: <Users />, perm: "customers" },
+      { href: "/admin/messages", label: "Messages", icon: <MessageSquare />, count: messageCount, perm: "messages" },
+      { href: "/admin/schedules", label: "Schedules", icon: <CalendarDays />, perm: "schedules" },
+      { href: "/admin/content", label: "News & guides", icon: <Newspaper />, perm: "content" },
     ] as NavItem[]
   ).filter((item) => can(item.perm));
 
@@ -86,11 +96,11 @@ export function AdminShell({
             onSubmit={(e) => {
               e.preventDefault();
               const q = new FormData(e.currentTarget).get("q")?.toString().trim() ?? "";
-              router.push(q ? `/admin/quotes?q=${encodeURIComponent(q)}` : "/admin/quotes");
+              router.push(q ? `/admin/shipments?q=${encodeURIComponent(q)}` : "/admin/shipments");
             }}
           >
             <Search size={15} className="lead" />
-            <input name="q" placeholder="Search quotes, companies, references…" aria-label="Search" />
+            <input name="q" placeholder="Search shipments, customers, references…" aria-label="Search" />
             <kbd>
               <span>⌘</span>
               <span>K</span>
@@ -186,13 +196,17 @@ export function AdminShell({
           <div className="a-nav-section">
             Channels <ChevronDown size={12} />
           </div>
-          <Link className="sub" href="/quote" target="_blank">
+          <Link className="sub" href="/" target="_blank">
             <Store size={16} />
-            Online quote form
+            Public website
           </Link>
           <Link className="sub" href="/track" target="_blank">
             <Truck size={16} />
-            Track &amp; Trace page
+            Track a shipment
+          </Link>
+          <Link className="sub" href="/login" target="_blank">
+            <Users size={16} />
+            My Vora Cargo (customers)
           </Link>
             </>
           )}
